@@ -1,3 +1,4 @@
 /habit
 *.test
 .DS_Store
+.Rhistory
