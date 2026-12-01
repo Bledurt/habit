@@ -1,0 +1,120 @@
+package tui
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Bledurt/habit/internal/store"
+	"github.com/charmbracelet/bubbles/textinput"
+	tea "github.com/charmbracelet/bubbletea"
+)
+
+var fixedNow = func() time.Time { return time.Date(2026, 12, 1, 9, 0, 0, 0, time.Local) }
+
+func newTestModel(t *testing.T) model {
+	t.Helper()
+	d, err := store.Load(filepath.Join(t.TempDir(), "habits.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return model{data: d, now: fixedNow, day: store.Day(fixedNow()), input: textinput.New(), width: 80}
+}
+
+func press(m model, keys ...string) model {
+	for _, k := range keys {
+		var msg tea.KeyMsg
+		switch k {
+		case "enter":
+			msg = tea.KeyMsg{Type: tea.KeyEnter}
+		case "esc":
+			msg = tea.KeyMsg{Type: tea.KeyEsc}
+		case "left":
+			msg = tea.KeyMsg{Type: tea.KeyLeft}
+		case "down":
+			msg = tea.KeyMsg{Type: tea.KeyDown}
+		case "space":
+			msg = tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}
+		default:
+			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
+		}
+		next, _ := m.Update(msg)
+		m = next.(model)
+	}
+	return m
+}
+
+func typeText(m model, s string) model {
+	next, _ := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(s)})
+	return next.(model)
+}
+
+func TestAddToggleBackfillDelete(t *testing.T) {
+	m := newTestModel(t)
+	if !strings.Contains(m.View(), "Press a to add") {
+		t.Fatalf("empty state missing:\n%s", m.View())
+	}
+
+	m = press(m, "a")
+	m = typeText(m, "Read")
+	m = press(m, "enter", "a")
+	m = typeText(m, "Run")
+	m = press(m, "enter")
+	if len(m.data.Habits) != 2 || m.cursor != 1 {
+		t.Fatalf("add failed: %d habits, cursor %d", len(m.data.Habits), m.cursor)
+	}
+
+	// Toggle "Run" today, then backfill "Read" for yesterday.
+	m = press(m, "space")
+	if !m.data.Habits[1].Done(m.today()) {
+		t.Fatal("space should mark Run done today")
+	}
+	m = press(m, "k", "left", "space")
+	yesterday := m.today().AddDate(0, 0, -1)
+	if !m.data.Habits[0].Done(yesterday) || m.data.Habits[0].Done(m.today()) {
+		t.Fatal("left + space should mark Read done yesterday only")
+	}
+	if !strings.Contains(m.View(), "(yesterday)") {
+		t.Error("view should flag that it is showing yesterday")
+	}
+	m = press(m, "l", "l") // can't go past today
+	if !m.day.Equal(m.today()) {
+		t.Errorf("day = %s, want today", store.Key(m.day))
+	}
+
+	// Changes are persisted.
+	saved, _ := store.Load(m.data.Path())
+	if len(saved.Habits) != 2 || !saved.Habits[1].Done(m.today()) {
+		t.Fatal("changes were not saved to disk")
+	}
+
+	// Stats view opens and closes.
+	m = press(m, "s")
+	if !strings.Contains(m.View(), "since") {
+		t.Error("stats view should render")
+	}
+	m = press(m, "esc")
+
+	// Delete needs confirmation.
+	m = press(m, "d", "n")
+	if len(m.data.Habits) != 2 {
+		t.Fatal("n should keep the habit")
+	}
+	m = press(m, "d", "y")
+	if len(m.data.Habits) != 1 || m.data.Habits[0].Name != "Run" {
+		t.Fatalf("y should delete Read, got %+v", m.data.Habits)
+	}
+}
+
+func TestDuplicateAddShowsError(t *testing.T) {
+	m := newTestModel(t)
+	m = press(m, "a")
+	m = typeText(m, "Read")
+	m = press(m, "enter", "a")
+	m = typeText(m, "read")
+	m = press(m, "enter")
+	if m.mode != modeAdd || !strings.Contains(m.View(), "already exists") {
+		t.Fatalf("duplicate should keep the input open with an error:\n%s", m.View())
+	}
+}
