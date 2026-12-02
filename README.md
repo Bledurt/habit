@@ -116,6 +116,40 @@ format = "[$output]($style) "
 A streak counts consecutive days. If you haven't done a habit yet today,
 the streak through yesterday still counts, so it doesn't reset until a full day is missed.
 
+## Colors
+
+Pick a built-in theme or set your own colors in `~/.config/habit/config.toml`
+(or `$XDG_CONFIG_HOME/habit/config.toml`, `$HABIT_CONFIG`, or `--config`).
+
+```bash
+habit config init      # create the file with every option explained
+habit config themes    # preview the built-in themes
+habit config           # show the active file, theme and colors
+```
+
+```toml
+theme = "catppuccin"   # default, catppuccin, dracula, mono, nord
+
+[colors]               # override any color on top of the theme
+accent = "#ff79c6"
+done   = { light = "#15803D", dark = "#4ADE80" }  # per terminal background
+faint  = "238"                                     # ANSI 256-color number
+```
+
+| Key      | Used for                               |
+| -------- | -------------------------------------- |
+| `accent` | titles, borders, keys, cursor          |
+| `done`   | checkmarks, filled cells, progress bar |
+| `streak` | 🔥 streaks and warnings                |
+| `error`  | errors, low completion rates           |
+| `text`   | habit names                            |
+| `muted`  | hints and secondary text               |
+| `faint`  | empty cells, unfilled progress         |
+
+Every setting is optional. If the file has a typo, like an unknown key or a bad
+color, habit prints a warning and uses the default for that setting, so it
+still starts. `NO_COLOR` still turns colors off.
+
 ## Data
 
 Everything is stored in one readable JSON file:
@@ -150,6 +184,7 @@ go vet ./...
 main.go              entry point
 internal/cli         cobra commands
 internal/tui         interactive Bubble Tea dashboard
-internal/ui          colors, styles and shared renderers
+internal/ui          themes, styles and shared renderers
+internal/config      TOML config loading
 internal/store       JSON storage, streak math
 ```

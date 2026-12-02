@@ -11,37 +11,11 @@ import (
 	"github.com/charmbracelet/lipgloss"
 )
 
-// Adaptive colors read well on both light and dark terminals.
+// Styles used across the app. They are rebuilt from a Theme by Apply.
 var (
-	Accent = lipgloss.AdaptiveColor{Light: "#6D28D9", Dark: "#A78BFA"}
-	Green  = lipgloss.AdaptiveColor{Light: "#15803D", Dark: "#4ADE80"}
-	Orange = lipgloss.AdaptiveColor{Light: "#C2410C", Dark: "#FB923C"}
-	Red    = lipgloss.AdaptiveColor{Light: "#B91C1C", Dark: "#F87171"}
-	Text   = lipgloss.AdaptiveColor{Light: "#111827", Dark: "#F3F4F6"}
-	Muted  = lipgloss.AdaptiveColor{Light: "#6B7280", Dark: "#9CA3AF"}
-	Faint  = lipgloss.AdaptiveColor{Light: "#D1D5DB", Dark: "#3F3F46"}
-)
-
-var (
-	Box = lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).
-		BorderForeground(Accent).
-		Padding(1, 2)
-
-	Title    = lipgloss.NewStyle().Foreground(Accent).Bold(true)
-	Subtitle = lipgloss.NewStyle().Foreground(Muted)
-	Bold     = lipgloss.NewStyle().Foreground(Text).Bold(true)
-	Plain    = lipgloss.NewStyle().Foreground(Text)
-	Dim      = lipgloss.NewStyle().Foreground(Muted)
-	Done     = lipgloss.NewStyle().Foreground(Green).Bold(true)
-	Warn     = lipgloss.NewStyle().Foreground(Orange)
-	Flame    = lipgloss.NewStyle().Foreground(Orange).Bold(true)
-	Err      = lipgloss.NewStyle().Foreground(Red).Bold(true)
-	Key      = lipgloss.NewStyle().Foreground(Accent).Bold(true)
-	Cursor   = lipgloss.NewStyle().Foreground(Accent).Bold(true)
-
-	cellOn  = lipgloss.NewStyle().Foreground(Green)
-	cellOff = lipgloss.NewStyle().Foreground(Faint)
+	Box, Title, Subtitle, Bold, Plain, Dim lipgloss.Style
+	Done, Warn, Flame, Err, Key, Cursor    lipgloss.Style
+	cellOn, cellOff                        lipgloss.Style
 )
 
 const (

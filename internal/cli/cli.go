@@ -56,6 +56,9 @@ func newRoot() *cobra.Command {
 		Args:          cobra.NoArgs,
 		SilenceUsage:  true,
 		SilenceErrors: true,
+		PersistentPreRun: func(cmd *cobra.Command, args []string) {
+			applyConfig()
+		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			d, err := load()
 			if err != nil {
@@ -69,8 +72,9 @@ func newRoot() *cobra.Command {
 		},
 	}
 	root.PersistentFlags().StringVar(&filePath, "file", "", "data file (default $HABIT_FILE or ~/.local/share/habits/habits.json)")
+	root.PersistentFlags().StringVar(&configPath, "config", "", "config file (default $HABIT_CONFIG or ~/.config/habit/config.toml)")
 	root.AddCommand(addCmd(), doneCmd(), undoCmd(), listCmd(), statsCmd(), statusCmd(),
-		renameCmd(), moveCmd(), rmCmd(), pathCmd())
+		renameCmd(), moveCmd(), rmCmd(), pathCmd(), configCmd())
 	return root
 }
 
