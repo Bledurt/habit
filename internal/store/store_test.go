@@ -2,6 +2,7 @@ package store
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -90,6 +91,52 @@ func TestFind(t *testing.T) {
 	}
 	if _, err := d.Find("swim"); err == nil {
 		t.Error("unknown habit should fail")
+	}
+}
+
+func names(d *Data) []string {
+	out := make([]string, len(d.Habits))
+	for i, h := range d.Habits {
+		out[i] = h.Name
+	}
+	return out
+}
+
+func TestRename(t *testing.T) {
+	d := &Data{}
+	today := day("2026-12-01")
+	a, _ := d.Add("Reed", today)
+	d.Add("Run", today)
+	a.Mark(today)
+
+	if err := d.Rename(a, "  Read   20 min "); err != nil || a.Name != "Read 20 min" || !a.Done(today) {
+		t.Fatalf("rename = %v, name %q, history kept %v", err, a.Name, a.Done(today))
+	}
+	if err := d.Rename(a, "read 20 MIN"); err != nil {
+		t.Errorf("changing only the case of its own name should work: %v", err)
+	}
+	if err := d.Rename(a, "run"); err == nil {
+		t.Error("renaming onto another habit's name should fail")
+	}
+	if err := d.Rename(a, "   "); err == nil {
+		t.Error("empty name should fail")
+	}
+}
+
+func TestMove(t *testing.T) {
+	d := &Data{}
+	for _, n := range []string{"A", "B", "C", "D"} {
+		d.Add(n, day("2026-12-01"))
+	}
+	c := d.Habits[2]
+	if got := d.Move(c, 0); got != 0 || strings.Join(names(d), "") != "CABD" {
+		t.Fatalf("move to top: pos %d, order %v", got, names(d))
+	}
+	if got := d.Move(c, 99); got != 3 || strings.Join(names(d), "") != "ABDC" {
+		t.Fatalf("move past end should clamp: pos %d, order %v", got, names(d))
+	}
+	if got := d.Move(c, 2); got != 2 || strings.Join(names(d), "") != "ABCD" {
+		t.Fatalf("move up one: pos %d, order %v", got, names(d))
 	}
 }
 

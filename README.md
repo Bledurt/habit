@@ -17,7 +17,7 @@ A pretty little habit tracker for your terminal. Built with Go,
 │    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━  2/4 done  │
 │                                            │
 ╰────────────────────────────────────────────╯
-  space toggle  ·  ←/→ day  ·  a add  ·  s stats  ·  d delete  ·  q quit
+  space toggle  ·  ←/→ day  ·  a add  ·  ? more  ·  q quit
 ```
 
 ## Install
@@ -43,8 +43,11 @@ Run `habit` on its own to open the interactive dashboard:
 | `←`/`→` `h`/`l` | Go back to earlier days to fill them in |
 | `t`           | Jump back to today                       |
 | `a`           | Add a habit                              |
+| `r`           | Rename the selected habit                |
+| `J`/`K` `shift+↓`/`shift+↑` | Move the selected habit down/up |
 | `s`           | Calendar heatmap and streaks             |
 | `d`           | Delete a habit (asks first)              |
+| `?`           | Show all keys                            |
 | `q` `esc`     | Quit                                     |
 
 Or use one-shot commands, which are handy in scripts and shell aliases:
@@ -58,8 +61,56 @@ habit undo read
 habit list                 # today's checklist, no interaction
 habit stats                # heatmap for every habit
 habit stats med -w 26      # one habit, last 26 weeks
+habit status               # one line: ◑ 2/4 done · left: Run, No sugar
+habit rename reed "Read 20 min"   # history is kept
+habit move run 1           # or --up, --down, --top, --bottom
 habit rm run               # asks first; -f to skip
 habit path                 # where the data lives
+```
+
+## In your prompt or tmux
+
+`habit status` prints today's progress on one line. Choose a format with `-f`:
+
+| Format  | Output                               |
+| ------- | ------------------------------------ |
+| `text`  | `◑ 2/4 done · left: Run, No sugar`   |
+| `icon`  | `◑ 2/4`                              |
+| `short` | `2/4`                                |
+| `tmux`  | `#[fg=yellow]◑ 2/4#[default]`        |
+| `json`  | `{"date":"2026-12-02","done":2,"total":4,"remaining":["Run","No sugar"]}` |
+
+It prints nothing if you have no habits. Add `--hide-when-done` to also print
+nothing once everything is done, so it only shows up while you still have
+work left.
+
+**zsh** (`~/.zshrc`):
+
+```zsh
+setopt PROMPT_SUBST
+RPROMPT='$(habit status -f icon --hide-when-done)'
+```
+
+**bash** (`~/.bashrc`):
+
+```bash
+PS1='$(habit status -f icon --hide-when-done) '"$PS1"
+```
+
+**tmux** (`~/.tmux.conf`). The status bar refreshes every `status-interval` seconds:
+
+```tmux
+set -g status-right '#(habit status -f tmux --hide-when-done) %H:%M'
+set -g status-interval 30
+```
+
+**Starship** (`~/.config/starship.toml`):
+
+```toml
+[custom.habits]
+command = "habit status -f icon --hide-when-done"
+when = "true"
+format = "[$output]($style) "
 ```
 
 A streak counts consecutive days. If you haven't done a habit yet today,

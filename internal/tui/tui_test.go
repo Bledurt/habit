@@ -118,3 +118,65 @@ func TestDuplicateAddShowsError(t *testing.T) {
 		t.Fatalf("duplicate should keep the input open with an error:\n%s", m.View())
 	}
 }
+
+func order(m model) string {
+	var s []string
+	for _, h := range m.data.Habits {
+		s = append(s, h.Name)
+	}
+	return strings.Join(s, ",")
+}
+
+func TestRenameAndReorder(t *testing.T) {
+	m := newTestModel(t)
+	for _, n := range []string{"Reed", "Run", "Gym"} {
+		m = press(m, "a")
+		m = typeText(m, n)
+		m = press(m, "enter")
+	}
+	m = press(m, "k", "k", "space") // select Reed, mark it done
+
+	// Rename keeps history; the box is prefilled with the old name.
+	m = press(m, "r")
+	if m.input.Value() != "Reed" {
+		t.Fatalf("rename box should start with the old name, got %q", m.input.Value())
+	}
+	m.input.SetValue("")
+	m = typeText(m, "Read")
+	m = press(m, "enter")
+	if h := m.data.Habits[0]; h.Name != "Read" || !h.Done(m.today()) {
+		t.Fatalf("rename failed or lost history: %+v", h)
+	}
+
+	// Renaming onto an existing name keeps the box open with an error.
+	m = press(m, "r")
+	m.input.SetValue("gym")
+	m = press(m, "enter")
+	if m.mode != modeRename || !strings.Contains(m.View(), "already exists") {
+		t.Fatalf("duplicate rename should show an error:\n%s", m.View())
+	}
+	m = press(m, "esc")
+
+	// J/K move the selection and the cursor follows.
+	m = press(m, "J", "J", "J")
+	if order(m) != "Run,Gym,Read" || m.cursor != 2 {
+		t.Fatalf("J: order %s cursor %d", order(m), m.cursor)
+	}
+	m = press(m, "K")
+	if order(m) != "Run,Read,Gym" || m.cursor != 1 {
+		t.Fatalf("K: order %s cursor %d", order(m), m.cursor)
+	}
+
+	saved, _ := store.Load(m.data.Path())
+	if got := strings.Join([]string{saved.Habits[0].Name, saved.Habits[1].Name, saved.Habits[2].Name}, ","); got != "Run,Read,Gym" {
+		t.Fatalf("order not saved: %s", got)
+	}
+
+	// ? toggles the full key list.
+	if strings.Contains(m.View(), "rename") {
+		t.Error("short help should not list rename")
+	}
+	if m = press(m, "?"); !strings.Contains(m.View(), "rename") {
+		t.Error("? should show the full key list")
+	}
+}

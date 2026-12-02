@@ -16,6 +16,7 @@ type mode int
 const (
 	modeList mode = iota
 	modeAdd
+	modeRename
 	modeConfirmDelete
 	modeStats
 )
@@ -30,6 +31,7 @@ type model struct {
 	status string // one-line feedback under the box
 	width  int
 	quit   bool
+	help   bool // show every key binding instead of the short hint line
 }
 
 // Run opens the dashboard until the user quits.
@@ -75,8 +77,8 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, tea.Quit
 		}
 		switch m.mode {
-		case modeAdd:
-			return m.updateAdd(msg)
+		case modeAdd, modeRename:
+			return m.updateInput(msg)
 		case modeConfirmDelete:
 			return m.updateConfirm(msg)
 		case modeStats:
@@ -132,6 +134,19 @@ func (m model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.mode = modeAdd
 		m.input.SetValue("")
 		return m, m.input.Focus()
+	case "r":
+		if h := m.selected(); h != nil {
+			m.mode = modeRename
+			m.input.SetValue(h.Name)
+			m.input.CursorEnd()
+			return m, m.input.Focus()
+		}
+	case "K", "shift+up":
+		m.move(-1)
+	case "J", "shift+down":
+		m.move(+1)
+	case "?":
+		m.help = !m.help
 	case "d", "delete":
 		if m.selected() != nil {
 			m.mode = modeConfirmDelete
@@ -144,23 +159,51 @@ func (m model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m model) updateAdd(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+// move shifts the selected habit by delta places and keeps it selected.
+func (m *model) move(delta int) {
+	h := m.selected()
+	if h == nil {
+		return
+	}
+	to := m.data.Move(h, m.cursor+delta)
+	if to == m.cursor {
+		return
+	}
+	m.cursor = to
+	m.save()
+}
+
+// updateInput handles the text box used by both add and rename.
+func (m model) updateInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "esc":
 		m.mode = modeList
+		m.status = ""
 		m.input.Blur()
 		return m, nil
 	case "enter":
-		h, err := m.data.Add(m.input.Value(), m.now())
-		if err != nil {
-			m.status = ui.Failure(err.Error())
-			return m, nil
+		var status string
+		if m.mode == modeRename {
+			h := m.selected()
+			old := h.Name
+			if err := m.data.Rename(h, m.input.Value()); err != nil {
+				m.status = ui.Failure(err.Error())
+				return m, nil
+			}
+			status = ui.Success(old + " → " + h.Name)
+		} else {
+			h, err := m.data.Add(m.input.Value(), m.now())
+			if err != nil {
+				m.status = ui.Failure(err.Error())
+				return m, nil
+			}
+			m.cursor = len(m.data.Habits) - 1
+			status = ui.Success("Added " + h.Name)
 		}
 		m.mode = modeList
 		m.input.Blur()
 		if m.save() {
-			m.cursor = len(m.data.Habits) - 1
-			m.status = ui.Success("Added " + h.Name)
+			m.status = status
 		}
 		return m, nil
 	}
@@ -202,8 +245,12 @@ func (m model) View() string {
 	view := ui.TodayView(m.data, ui.TodayOpts{Day: m.day, Today: m.today(), Cursor: m.cursor}) + "\n"
 
 	switch m.mode {
-	case modeAdd:
-		view += "  " + ui.Bold.Render("New habit") + "\n  " + m.input.View() + "\n"
+	case modeAdd, modeRename:
+		title := "New habit"
+		if m.mode == modeRename {
+			title = "Rename " + m.selected().Name
+		}
+		view += "  " + ui.Bold.Render(title) + "\n  " + m.input.View() + "\n"
 		if m.status != "" {
 			view += "  " + m.status + "\n"
 		}
@@ -219,10 +266,22 @@ func (m model) View() string {
 	if m.status != "" {
 		view += "  " + m.status + "\n"
 	}
-	help := []string{"space", "toggle", "←/→", "day", "a", "add", "s", "stats", "d", "delete", "q", "quit"}
-	if !m.day.Equal(m.today()) {
-		help = append([]string{"t", "today"}, help...)
+	var lines [][]string
+	if m.help {
+		lines = [][]string{
+			{"↑/↓", "select", "space", "toggle", "←/→", "change day", "t", "today"},
+			{"a", "add", "r", "rename", "J/K", "move down/up", "d", "delete"},
+			{"s", "stats", "?", "less", "q", "quit"},
+		}
+	} else {
+		short := []string{"space", "toggle", "←/→", "day", "a", "add", "?", "more", "q", "quit"}
+		if !m.day.Equal(m.today()) {
+			short = append([]string{"t", "today"}, short...)
+		}
+		lines = [][]string{short}
 	}
-	view += "  " + ui.Help(help...) + "\n"
+	for _, l := range lines {
+		view += "  " + ui.Help(l...) + "\n"
+	}
 	return view
 }

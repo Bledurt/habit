@@ -135,20 +135,66 @@ func (d *Data) Save() error {
 	return os.Rename(tmp.Name(), d.path)
 }
 
-// Add creates a new habit.
-func (d *Data) Add(name string, today time.Time) (*Habit, error) {
+// checkName cleans up whitespace in name and makes sure no habit other than
+// self already uses it (case-insensitively).
+func (d *Data) checkName(name string, self *Habit) (string, error) {
 	name = strings.Join(strings.Fields(name), " ")
 	if name == "" {
-		return nil, ErrEmpty
+		return "", ErrEmpty
 	}
 	for _, h := range d.Habits {
-		if strings.EqualFold(h.Name, name) {
-			return nil, fmt.Errorf("%w: %s", ErrExists, h.Name)
+		if h != self && strings.EqualFold(h.Name, name) {
+			return "", fmt.Errorf("%w: %s", ErrExists, h.Name)
 		}
+	}
+	return name, nil
+}
+
+// Add creates a new habit at the end of the list.
+func (d *Data) Add(name string, today time.Time) (*Habit, error) {
+	name, err := d.checkName(name, nil)
+	if err != nil {
+		return nil, err
 	}
 	h := &Habit{Name: name, Created: Key(Day(today)), Log: []string{}}
 	d.Habits = append(d.Habits, h)
 	return h, nil
+}
+
+// Rename changes a habit's name, keeping its history.
+func (d *Data) Rename(h *Habit, name string) error {
+	name, err := d.checkName(name, h)
+	if err != nil {
+		return err
+	}
+	h.Name = name
+	return nil
+}
+
+// Index returns the habit's position in the list, or -1.
+func (d *Data) Index(h *Habit) int {
+	for i, x := range d.Habits {
+		if x == h {
+			return i
+		}
+	}
+	return -1
+}
+
+// Move puts a habit at position to (0-based, clamped to the list) and
+// returns its new position.
+func (d *Data) Move(h *Habit, to int) int {
+	from := d.Index(h)
+	if from < 0 {
+		return -1
+	}
+	to = max(0, min(to, len(d.Habits)-1))
+	if from == to {
+		return to
+	}
+	d.Habits = append(d.Habits[:from], d.Habits[from+1:]...)
+	d.Habits = append(d.Habits[:to], append([]*Habit{h}, d.Habits[to:]...)...)
+	return to
 }
 
 // Find looks a habit up by case-insensitive name, falling back to a unique

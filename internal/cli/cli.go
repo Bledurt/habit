@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -68,7 +69,8 @@ func newRoot() *cobra.Command {
 		},
 	}
 	root.PersistentFlags().StringVar(&filePath, "file", "", "data file (default $HABIT_FILE or ~/.local/share/habits/habits.json)")
-	root.AddCommand(addCmd(), doneCmd(), undoCmd(), listCmd(), statsCmd(), rmCmd(), pathCmd())
+	root.AddCommand(addCmd(), doneCmd(), undoCmd(), listCmd(), statsCmd(), statusCmd(),
+		renameCmd(), moveCmd(), rmCmd(), pathCmd())
 	return root
 }
 
@@ -274,6 +276,139 @@ func rmCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().BoolVarP(&force, "force", "f", false, "delete without asking")
+	return cmd
+}
+
+func renameCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "rename <name> <new name>",
+		Short:   "Rename a habit, keeping its history",
+		Example: `  habit rename reed "Read 20 min"`,
+		Args:    cobra.ExactArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			d, err := load()
+			if err != nil {
+				return err
+			}
+			h, err := d.Find(args[0])
+			if err != nil {
+				return err
+			}
+			old := h.Name
+			if err := d.Rename(h, args[1]); err != nil {
+				return err
+			}
+			if h.Name == old {
+				fmt.Println(ui.Info(ui.Bold.Render(old) + " already has that name"))
+				return nil
+			}
+			if err := d.Save(); err != nil {
+				return err
+			}
+			fmt.Println(ui.Success(ui.Dim.Render(old) + ui.Dim.Render(" → ") + ui.Bold.Render(h.Name)))
+			return nil
+		},
+	}
+}
+
+func moveCmd() *cobra.Command {
+	var up, down, top, bottom bool
+	cmd := &cobra.Command{
+		Use:   "move <name> [position]",
+		Short: "Change where a habit appears in the list",
+		Example: "  habit move run 1        # make it first\n" +
+			"  habit move run --up\n" +
+			"  habit move run --bottom",
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			flags := 0
+			for _, f := range []bool{up, down, top, bottom} {
+				if f {
+					flags++
+				}
+			}
+			if flags+len(args)-1 != 1 {
+				return errors.New("give a position (1 = top) or one of --up, --down, --top, --bottom")
+			}
+
+			d, err := load()
+			if err != nil {
+				return err
+			}
+			h, err := d.Find(args[0])
+			if err != nil {
+				return err
+			}
+			from := d.Index(h)
+			var to int
+			switch {
+			case up:
+				to = from - 1
+			case down:
+				to = from + 1
+			case top:
+				to = 0
+			case bottom:
+				to = len(d.Habits) - 1
+			default:
+				pos, err := strconv.Atoi(args[1])
+				if err != nil || pos < 1 {
+					return fmt.Errorf("position must be a number from 1 to %d", len(d.Habits))
+				}
+				to = pos - 1
+			}
+			to = d.Move(h, to)
+			if to == from {
+				fmt.Println(ui.Info(fmt.Sprintf("%s is already at position %d", ui.Bold.Render(h.Name), to+1)))
+				return nil
+			}
+			if err := d.Save(); err != nil {
+				return err
+			}
+			fmt.Println(ui.Success(fmt.Sprintf("Moved %s to position %d of %d", ui.Bold.Render(h.Name), to+1, len(d.Habits))))
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&up, "up", false, "move one place up")
+	cmd.Flags().BoolVar(&down, "down", false, "move one place down")
+	cmd.Flags().BoolVar(&top, "top", false, "move to the top")
+	cmd.Flags().BoolVar(&bottom, "bottom", false, "move to the bottom")
+	return cmd
+}
+
+func statusCmd() *cobra.Command {
+	var format string
+	var hideWhenDone bool
+	cmd := &cobra.Command{
+		Use:   "status",
+		Short: "One-line progress for shell prompts and tmux",
+		Long: "Print today's progress on one line, e.g. for a shell prompt or tmux status bar.\n\n" +
+			"Formats:\n" +
+			"  text   ◑ 2/4 done · left: Run, No sugar   (default)\n" +
+			"  icon   ◑ 2/4\n" +
+			"  short  2/4\n" +
+			"  tmux   #[fg=yellow]◑ 2/4#[default]\n" +
+			"  json   {\"date\":\"…\",\"done\":2,\"total\":4,\"remaining\":[…]}\n\n" +
+			"Prints nothing when you have no habits. Colors are only used in a terminal.",
+		Example: "  habit status --format icon\n  habit status --format tmux --hide-when-done",
+		Args:    cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			d, err := load()
+			if err != nil {
+				return err
+			}
+			line, err := ui.Status(d, now(), format, hideWhenDone)
+			if err != nil {
+				return err
+			}
+			if line != "" {
+				fmt.Println(line)
+			}
+			return nil
+		},
+	}
+	cmd.Flags().StringVarP(&format, "format", "f", "text", "output format: "+strings.Join(ui.StatusFormats, ", "))
+	cmd.Flags().BoolVar(&hideWhenDone, "hide-when-done", false, "print nothing once every habit is done today")
 	return cmd
 }
 
