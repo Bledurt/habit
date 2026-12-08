@@ -1,5 +1,7 @@
 # habit
 
+[![CI](https://github.com/Bledurt/habit/actions/workflows/ci.yml/badge.svg)](https://github.com/Bledurt/habit/actions/workflows/ci.yml)
+
 A pretty little habit tracker for your terminal. Built with Go,
 [Bubble Tea](https://github.com/charmbracelet/bubbletea) and
 [Lip Gloss](https://github.com/charmbracelet/lipgloss).
