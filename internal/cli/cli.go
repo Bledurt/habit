@@ -71,8 +71,8 @@ func newRoot() *cobra.Command {
 			return nil
 		},
 	}
-	root.PersistentFlags().StringVar(&filePath, "file", "", "data file (default $HABIT_FILE or ~/.local/share/habits/habits.json)")
-	root.PersistentFlags().StringVar(&configPath, "config", "", "config file (default $HABIT_CONFIG or ~/.config/habit/config.toml)")
+	root.PersistentFlags().StringVar(&filePath, "file", "", "data file (default: run 'habit path' to see it)")
+	root.PersistentFlags().StringVar(&configPath, "config", "", "config file (default: run 'habit config path' to see it)")
 	root.AddCommand(addCmd(), doneCmd(), undoCmd(), listCmd(), statsCmd(), statusCmd(),
 		renameCmd(), moveCmd(), rmCmd(), pathCmd(), configCmd())
 	return root

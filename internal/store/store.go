@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Bledurt/habit/internal/paths"
 )
 
 // DateLayout is how days are written in the data file.
@@ -66,21 +68,9 @@ func ParseDay(s string, today time.Time) (time.Time, error) {
 	return t, nil
 }
 
-// DefaultPath returns $HABIT_FILE, or $XDG_DATA_HOME/habits/habits.json,
-// or ~/.local/share/habits/habits.json.
+// DefaultPath is where habits are stored on this OS; see package paths.
 func DefaultPath() (string, error) {
-	if p := os.Getenv("HABIT_FILE"); p != "" {
-		return p, nil
-	}
-	base := os.Getenv("XDG_DATA_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		base = filepath.Join(home, ".local", "share")
-	}
-	return filepath.Join(base, "habits", "habits.json"), nil
+	return paths.System().DataFile()
 }
 
 // Load reads the data file. A missing file is an empty habit list.

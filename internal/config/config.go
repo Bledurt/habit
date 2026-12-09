@@ -5,33 +5,20 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/Bledurt/habit/internal/paths"
 	"github.com/Bledurt/habit/internal/ui"
 	"github.com/BurntSushi/toml"
 	"github.com/charmbracelet/lipgloss"
 )
 
-// DefaultPath returns $HABIT_CONFIG, or $XDG_CONFIG_HOME/habit/config.toml,
-// or ~/.config/habit/config.toml.
+// DefaultPath is where the config is read from on this OS; see package paths.
 func DefaultPath() (string, error) {
-	if p := os.Getenv("HABIT_CONFIG"); p != "" {
-		return p, nil
-	}
-	base := os.Getenv("XDG_CONFIG_HOME")
-	if base == "" {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
-		base = filepath.Join(home, ".config")
-	}
-	return filepath.Join(base, "habit", "config.toml"), nil
+	return paths.System().ConfigFile()
 }
 
 type file struct {

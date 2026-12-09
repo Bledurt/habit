@@ -121,7 +121,8 @@ the streak through yesterday still counts, so it doesn't reset until a full day 
 ## Colors
 
 Pick a built-in theme or set your own colors in `~/.config/habit/config.toml`
-(or `$XDG_CONFIG_HOME/habit/config.toml`, `$HABIT_CONFIG`, or `--config`).
+(`%APPDATA%\habit\config.toml` on Windows; `$XDG_CONFIG_HOME`, `$HABIT_CONFIG`
+or `--config` also work).
 
 ```bash
 habit config init      # create the file with every option explained
@@ -158,7 +159,8 @@ Everything is stored in one readable JSON file:
 
 - `$HABIT_FILE` if set, otherwise
 - `$XDG_DATA_HOME/habits/habits.json`, otherwise
-- `~/.local/share/habits/habits.json`
+- `~/.local/share/habits/habits.json` on macOS and Linux,
+  `%APPDATA%\habit\habits.json` on Windows
 
 Override per command with `--file path/to/habits.json`. Writes are atomic,
 so a crash can't leave a half-written file.
@@ -188,5 +190,6 @@ internal/cli         cobra commands
 internal/tui         interactive Bubble Tea dashboard
 internal/ui          themes, styles and shared renderers
 internal/config      TOML config loading
+internal/paths       where files live on each OS
 internal/store       JSON storage, streak math
 ```
