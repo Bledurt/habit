@@ -180,3 +180,27 @@ func TestRenameAndReorder(t *testing.T) {
 		t.Error("? should show the full key list")
 	}
 }
+
+func TestArchiveKey(t *testing.T) {
+	m := newTestModel(t)
+	for _, n := range []string{"Read", "Run"} {
+		m = press(m, "a")
+		m = typeText(m, n)
+		m = press(m, "enter")
+	}
+	m = press(m, "A") // cursor is on Run, the last one added
+	if order(m) != "Read,Run" || !m.data.Habits[1].Archived || m.cursor != 0 {
+		t.Fatalf("A should archive Run: order %s archived %v cursor %d", order(m), m.data.Habits[1].Archived, m.cursor)
+	}
+	if strings.Contains(m.View(), "○  Run") || !strings.Contains(m.View(), "unarchive") {
+		t.Errorf("archived habit should leave the list with a restore hint:\n%s", m.View())
+	}
+	m = press(m, "A")
+	if !strings.Contains(m.View(), "No active habits (2 archived)") {
+		t.Errorf("empty state should mention archived habits:\n%s", m.View())
+	}
+	saved, _ := store.Load(m.data.Path())
+	if len(saved.Archived()) != 2 {
+		t.Error("archiving should be saved")
+	}
+}

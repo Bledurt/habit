@@ -48,6 +48,7 @@ Run `habit` on its own to open the interactive dashboard:
 | `r`           | Rename the selected habit                |
 | `J`/`K` `shift+↓`/`shift+↑` | Move the selected habit down/up |
 | `s`           | Calendar heatmap and streaks             |
+| `A`           | Archive a habit (hide it, keep history)  |
 | `d`           | Delete a habit (asks first)              |
 | `?`           | Show all keys                            |
 | `q` `esc`     | Quit                                     |
@@ -66,7 +67,10 @@ habit stats med -w 26      # one habit, last 26 weeks
 habit status               # one line: ◑ 2/4 done · left: Run, No sugar
 habit rename reed "Read 20 min"   # history is kept
 habit move run 1           # or --up, --down, --top, --bottom
-habit rm run               # asks first; -f to skip
+habit archive run          # hide it but keep its history
+habit list --archived      # see archived habits
+habit unarchive run        # bring it back, streak intact
+habit rm run               # delete for good; asks first, -f to skip
 habit path                 # where the data lives
 ```
 

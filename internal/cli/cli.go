@@ -74,7 +74,7 @@ func newRoot() *cobra.Command {
 	root.PersistentFlags().StringVar(&filePath, "file", "", "data file (default: run 'habit path' to see it)")
 	root.PersistentFlags().StringVar(&configPath, "config", "", "config file (default: run 'habit config path' to see it)")
 	root.AddCommand(addCmd(), doneCmd(), undoCmd(), listCmd(), statsCmd(), statusCmd(),
-		renameCmd(), moveCmd(), rmCmd(), pathCmd(), configCmd())
+		renameCmd(), moveCmd(), archiveCmd(), unarchiveCmd(), rmCmd(), pathCmd(), configCmd())
 	return root
 }
 
@@ -193,7 +193,8 @@ func undoCmd() *cobra.Command {
 }
 
 func listCmd() *cobra.Command {
-	return &cobra.Command{
+	var archived bool
+	cmd := &cobra.Command{
 		Use:     "list",
 		Aliases: []string{"ls"},
 		Short:   "Show today's checklist without the interactive view",
@@ -203,10 +204,25 @@ func listCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			fmt.Println(ui.TodayView(d, ui.TodayOpts{Day: now(), Today: now(), Cursor: -1}))
+			if !archived {
+				fmt.Println(ui.TodayView(d, ui.TodayOpts{Day: now(), Today: now(), Cursor: -1}))
+				return nil
+			}
+			list := d.Archived()
+			if len(list) == 0 {
+				fmt.Println(ui.Info("No archived habits"))
+				return nil
+			}
+			for _, h := range list {
+				fmt.Printf("  %s  %s\n", ui.Plain.Render(h.Name), ui.Dim.Render(fmt.Sprintf("%d days logged · best streak %d", len(h.Log), h.BestStreak())))
+			}
+			fmt.Println()
+			fmt.Println(ui.Dim.Render("  Restore one with ") + ui.Key.Render("habit unarchive <name>"))
 			return nil
 		},
 	}
+	cmd.Flags().BoolVarP(&archived, "archived", "a", false, "list archived habits instead")
+	return cmd
 }
 
 func statsCmd() *cobra.Command {
@@ -219,9 +235,9 @@ func statsCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			habits := d.Habits
+			habits := d.Active()
 			if len(args) > 0 {
-				h, err := d.Find(strings.Join(args, " "))
+				h, err := d.FindAny(strings.Join(args, " "))
 				if err != nil {
 					return err
 				}
@@ -256,7 +272,7 @@ func rmCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			h, err := d.Find(strings.Join(args, " "))
+			h, err := d.FindAny(strings.Join(args, " "))
 			if err != nil {
 				return err
 			}
@@ -268,6 +284,9 @@ func rmCmd() *cobra.Command {
 				answer, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 				if a := strings.ToLower(strings.TrimSpace(answer)); a != "y" && a != "yes" {
 					fmt.Println(ui.Info("Kept " + h.Name))
+					if !h.Archived {
+						fmt.Println(ui.Dim.Render("  To hide it but keep its history: ") + ui.Key.Render("habit archive "+quoteIfNeeded(h.Name)))
+					}
 					return nil
 				}
 			}
@@ -294,7 +313,7 @@ func renameCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			h, err := d.Find(args[0])
+			h, err := d.FindAny(args[0])
 			if err != nil {
 				return err
 			}
@@ -353,11 +372,11 @@ func moveCmd() *cobra.Command {
 			case top:
 				to = 0
 			case bottom:
-				to = len(d.Habits) - 1
+				to = len(d.Active()) - 1
 			default:
 				pos, err := strconv.Atoi(args[1])
 				if err != nil || pos < 1 {
-					return fmt.Errorf("position must be a number from 1 to %d", len(d.Habits))
+					return fmt.Errorf("position must be a number from 1 to %d", len(d.Active()))
 				}
 				to = pos - 1
 			}
@@ -369,7 +388,7 @@ func moveCmd() *cobra.Command {
 			if err := d.Save(); err != nil {
 				return err
 			}
-			fmt.Println(ui.Success(fmt.Sprintf("Moved %s to position %d of %d", ui.Bold.Render(h.Name), to+1, len(d.Habits))))
+			fmt.Println(ui.Success(fmt.Sprintf("Moved %s to position %d of %d", ui.Bold.Render(h.Name), to+1, len(d.Active()))))
 			return nil
 		},
 	}
@@ -378,6 +397,65 @@ func moveCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&top, "top", false, "move to the top")
 	cmd.Flags().BoolVar(&bottom, "bottom", false, "move to the bottom")
 	return cmd
+}
+
+func archiveCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "archive <name>",
+		Short: "Stop tracking a habit but keep its history",
+		Long: "Archived habits disappear from the dashboard, checklist and status line.\n" +
+			"Their history is kept: see them with " + ui.Key.Render("habit list --archived") +
+			" and bring one back with " + ui.Key.Render("habit unarchive") + ".",
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			d, err := load()
+			if err != nil {
+				return err
+			}
+			h, err := d.FindAny(strings.Join(args, " "))
+			if err != nil {
+				return err
+			}
+			if !d.Archive(h) {
+				fmt.Println(ui.Info(ui.Bold.Render(h.Name) + " is already archived"))
+				return nil
+			}
+			if err := d.Save(); err != nil {
+				return err
+			}
+			fmt.Println(ui.Success("Archived " + ui.Bold.Render(h.Name) + ui.Dim.Render(fmt.Sprintf(" (%d days of history kept)", len(h.Log)))))
+			fmt.Println(ui.Dim.Render("  Bring it back with ") + ui.Key.Render("habit unarchive "+quoteIfNeeded(h.Name)))
+			return nil
+		},
+	}
+}
+
+func unarchiveCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:     "unarchive <name>",
+		Aliases: []string{"restore"},
+		Short:   "Start tracking an archived habit again",
+		Args:    cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			d, err := load()
+			if err != nil {
+				return err
+			}
+			h, err := d.FindAny(strings.Join(args, " "))
+			if err != nil {
+				return err
+			}
+			if !d.Unarchive(h) {
+				fmt.Println(ui.Info(ui.Bold.Render(h.Name) + " isn't archived"))
+				return nil
+			}
+			if err := d.Save(); err != nil {
+				return err
+			}
+			fmt.Println(ui.Success("Restored " + ui.Bold.Render(h.Name) + "   " + ui.Streak(h.CurrentStreak(now()))))
+			return nil
+		},
+	}
 }
 
 func statusCmd() *cobra.Command {

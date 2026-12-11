@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -170,5 +171,60 @@ func TestParseDay(t *testing.T) {
 	}
 	if _, err := ParseDay("12/01", today); err == nil {
 		t.Error("bad format should fail")
+	}
+}
+
+func TestArchive(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "habits.json")
+	d, _ := Load(path)
+	today := day("2026-12-11")
+	for _, n := range []string{"A", "B", "C", "D"} {
+		d.Add(n, today)
+	}
+	b := d.Habits[1]
+	b.Mark(today)
+
+	if !d.Archive(b) || d.Archive(b) {
+		t.Fatal("archive should report a change only the first time")
+	}
+	if got := strings.Join(names(d), ""); got != "ACDB" {
+		t.Fatalf("archived habit should move behind active ones: %s", got)
+	}
+	if len(d.Active()) != 3 || len(d.Archived()) != 1 || !b.Done(today) {
+		t.Fatal("archive should hide the habit but keep its history")
+	}
+
+	// New habits and moves stay ahead of archived ones.
+	d.Add("E", today)
+	d.Move(d.Habits[0], 99)
+	if got := strings.Join(names(d), ""); got != "CDEAB" {
+		t.Fatalf("add/move should stay in the active section: %s", got)
+	}
+
+	// Find skips archived habits and says where they went; FindAny sees them.
+	if _, err := d.Find("b"); !errors.Is(err, ErrArchived) || !strings.Contains(err.Error(), "unarchive") {
+		t.Errorf("Find on archived = %v", err)
+	}
+	if h, err := d.FindAny("b"); err != nil || h != b {
+		t.Errorf("FindAny = %v, %v", h, err)
+	}
+
+	// Unarchive returns it to the end of the active list.
+	if !d.Unarchive(b) || d.Unarchive(b) {
+		t.Fatal("unarchive should report a change only the first time")
+	}
+	if got := strings.Join(names(d), ""); got != "CDEAB" || b.Archived {
+		t.Fatalf("unarchive order: %s", got)
+	}
+
+	// The flag survives a save, and a hand-edited file is re-ordered.
+	d.Archive(d.Habits[0])
+	d.Habits = append([]*Habit{d.Habits[len(d.Habits)-1]}, d.Habits[:len(d.Habits)-1]...)
+	if err := d.Save(); err != nil {
+		t.Fatal(err)
+	}
+	d2, _ := Load(path)
+	if got := strings.Join(names(d2), ""); got != "DEABC" || !d2.Habits[4].Archived {
+		t.Fatalf("reload should put archived last: %s", got)
 	}
 }

@@ -52,10 +52,10 @@ func (m model) Init() tea.Cmd { return nil }
 func (m model) today() time.Time { return store.Day(m.now()) }
 
 func (m model) selected() *store.Habit {
-	if m.cursor < 0 || m.cursor >= len(m.data.Habits) {
+	if m.cursor < 0 || m.cursor >= len(m.data.Active()) {
 		return nil
 	}
-	return m.data.Habits[m.cursor]
+	return m.data.Active()[m.cursor]
 }
 
 func (m *model) save() bool {
@@ -91,7 +91,7 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			case "up", "k":
 				m.cursor = max(m.cursor-1, 0)
 			case "down", "j":
-				m.cursor = min(m.cursor+1, len(m.data.Habits)-1)
+				m.cursor = min(m.cursor+1, len(m.data.Active())-1)
 			}
 			return m, nil
 		default:
@@ -110,7 +110,7 @@ func (m model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "up", "k":
 		m.cursor = max(m.cursor-1, 0)
 	case "down", "j":
-		m.cursor = min(m.cursor+1, max(len(m.data.Habits)-1, 0))
+		m.cursor = min(m.cursor+1, max(len(m.data.Active())-1, 0))
 	case " ", "enter", "x":
 		if h := m.selected(); h != nil {
 			nowDone := h.Toggle(m.day)
@@ -147,6 +147,14 @@ func (m model) updateList(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.move(+1)
 	case "?":
 		m.help = !m.help
+	case "A":
+		if h := m.selected(); h != nil {
+			m.data.Archive(h)
+			if m.save() {
+				m.status = ui.Info("Archived "+h.Name) + ui.Dim.Render("  ·  restore with ") + ui.Key.Render("habit unarchive")
+			}
+			m.cursor = min(m.cursor, max(len(m.data.Active())-1, 0))
+		}
 	case "d", "delete":
 		if m.selected() != nil {
 			m.mode = modeConfirmDelete
@@ -197,7 +205,7 @@ func (m model) updateInput(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 				m.status = ui.Failure(err.Error())
 				return m, nil
 			}
-			m.cursor = len(m.data.Habits) - 1
+			m.cursor = len(m.data.Active()) - 1
 			status = ui.Success("Added " + h.Name)
 		}
 		m.mode = modeList
@@ -220,7 +228,7 @@ func (m model) updateConfirm(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		if m.save() {
 			m.status = ui.Info("Removed " + h.Name)
 		}
-		m.cursor = min(m.cursor, max(len(m.data.Habits)-1, 0))
+		m.cursor = min(m.cursor, max(len(m.data.Active())-1, 0))
 	default:
 		m.status = ui.Info("Kept " + h.Name)
 	}
@@ -270,7 +278,8 @@ func (m model) View() string {
 	if m.help {
 		lines = [][]string{
 			{"↑/↓", "select", "space", "toggle", "←/→", "change day", "t", "today"},
-			{"a", "add", "r", "rename", "J/K", "move down/up", "d", "delete"},
+			{"a", "add", "r", "rename", "J/K", "move down/up"},
+			{"A", "archive", "d", "delete"},
 			{"s", "stats", "?", "less", "q", "quit"},
 		}
 	} else {

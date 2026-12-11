@@ -72,13 +72,18 @@ type TodayOpts struct {
 // TodayView renders the main habit box: a checklist for opts.Day with a
 // 7-day strip, current streak and a progress bar.
 func TodayView(d *store.Data, opts TodayOpts) string {
+	habits := d.Active()
 	day := store.Day(opts.Day)
 	header := Title.Render("Habits") + Subtitle.Render("  ·  "+day.Format("Mon Jan 2"))
 	if rel := RelativeDay(day, opts.Today); rel != "today" {
 		header += "  " + Warn.Render("("+rel+")")
 	}
 
-	if len(d.Habits) == 0 {
+	if n := len(d.Archived()); len(habits) == 0 && n > 0 {
+		return Box.Render(header + "\n\n" + Dim.Render(fmt.Sprintf("No active habits (%d archived).", n)) + "\n\n" +
+			Plain.Render("Bring one back with ") + Key.Render("habit unarchive <name>"))
+	}
+	if len(habits) == 0 {
 		body := Dim.Render("No habits yet.") + "\n\n" +
 			Plain.Render("Add your first one:") + "\n" +
 			Key.Render(`  habit add "Read 20 min"`)
@@ -89,14 +94,14 @@ func TodayView(d *store.Data, opts TodayOpts) string {
 	}
 
 	nameW := 0
-	for _, h := range d.Habits {
+	for _, h := range habits {
 		nameW = max(nameW, lipgloss.Width(h.Name))
 	}
 	nameW = min(nameW, 32)
 
 	var rows []string
 	done := 0
-	for i, h := range d.Habits {
+	for i, h := range habits {
 		isDone := h.Done(day)
 		if isDone {
 			done++
@@ -119,7 +124,7 @@ func TodayView(d *store.Data, opts TodayOpts) string {
 			cursor, check, name, WeekStrip(h, day), Streak(h.CurrentStreak(opts.Today))))
 	}
 
-	return Box.Render(header + "\n\n" + strings.Join(rows, "\n") + "\n\n" + "  " + ProgressBar(done, len(d.Habits), 28))
+	return Box.Render(header + "\n\n" + strings.Join(rows, "\n") + "\n\n" + "  " + ProgressBar(done, len(habits), 28))
 }
 
 // WeekStrip shows the 7 days ending at day as colored blocks.

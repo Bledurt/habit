@@ -31,9 +31,10 @@ func pie(done, total int) string {
 // (no habits, or everything is done and hideWhenDone is set).
 func Status(d *store.Data, today time.Time, format string, hideWhenDone bool) (string, error) {
 	day := store.Day(today)
-	total := len(d.Habits)
+	habits := d.Active()
+	total := len(habits)
 	var left []string
-	for _, h := range d.Habits {
+	for _, h := range habits {
 		if !h.Done(day) {
 			left = append(left, h.Name)
 		}

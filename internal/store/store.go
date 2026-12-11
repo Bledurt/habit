@@ -22,6 +22,7 @@ var (
 	ErrNotFound = errors.New("habit not found")
 	ErrExists   = errors.New("habit already exists")
 	ErrEmpty    = errors.New("habit name cannot be empty")
+	ErrArchived = errors.New("habit is archived")
 )
 
 // Habit is one tracked habit and the days it was completed.
@@ -29,9 +30,14 @@ type Habit struct {
 	Name    string   `json:"name"`
 	Created string   `json:"created"`
 	Log     []string `json:"log"` // sorted, unique YYYY-MM-DD dates
+
+	// Archived habits keep their history but are hidden from the
+	// dashboard, checklist and status line.
+	Archived bool `json:"archived,omitempty"`
 }
 
-// Data is the whole contents of the data file.
+// Data is the whole contents of the data file. Habits is ordered with every
+// active habit first, then archived ones in the order they were archived.
 type Data struct {
 	Version int      `json:"version"`
 	Habits  []*Habit `json:"habits"`
@@ -93,7 +99,64 @@ func Load(path string) (*Data, error) {
 	for _, h := range d.Habits {
 		h.normalize()
 	}
+	d.partition()
 	return d, nil
+}
+
+// partition restores the active-first order (stable) after loading a file
+// that may have been edited by hand.
+func (d *Data) partition() {
+	d.Habits = append(d.Active(), d.Archived()...)
+}
+
+// Active returns the habits being tracked, in display order.
+func (d *Data) Active() []*Habit {
+	out := []*Habit{}
+	for _, h := range d.Habits {
+		if !h.Archived {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+// Archived returns archived habits, oldest archive first.
+func (d *Data) Archived() []*Habit {
+	out := []*Habit{}
+	for _, h := range d.Habits {
+		if h.Archived {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func (d *Data) insert(h *Habit, at int) {
+	d.Habits = append(d.Habits[:at], append([]*Habit{h}, d.Habits[at:]...)...)
+}
+
+// Archive hides a habit but keeps its history. It returns false if the
+// habit was already archived.
+func (d *Data) Archive(h *Habit) bool {
+	if h.Archived {
+		return false
+	}
+	d.Remove(h)
+	h.Archived = true
+	d.Habits = append(d.Habits, h)
+	return true
+}
+
+// Unarchive brings a habit back at the end of the active list. It returns
+// false if the habit was not archived.
+func (d *Data) Unarchive(h *Habit) bool {
+	if !h.Archived {
+		return false
+	}
+	d.Remove(h)
+	h.Archived = false
+	d.insert(h, len(d.Active()))
+	return true
 }
 
 // Path is the file this data was loaded from.
@@ -140,14 +203,14 @@ func (d *Data) checkName(name string, self *Habit) (string, error) {
 	return name, nil
 }
 
-// Add creates a new habit at the end of the list.
+// Add creates a new habit at the end of the active list.
 func (d *Data) Add(name string, today time.Time) (*Habit, error) {
 	name, err := d.checkName(name, nil)
 	if err != nil {
 		return nil, err
 	}
 	h := &Habit{Name: name, Created: Key(Day(today)), Log: []string{}}
-	d.Habits = append(d.Habits, h)
+	d.insert(h, len(d.Active()))
 	return h, nil
 }
 
@@ -171,14 +234,18 @@ func (d *Data) Index(h *Habit) int {
 	return -1
 }
 
-// Move puts a habit at position to (0-based, clamped to the list) and
-// returns its new position.
+// Move puts a habit at position to (0-based) and returns its new position.
+// Positions are clamped so active habits stay ahead of archived ones.
 func (d *Data) Move(h *Habit, to int) int {
 	from := d.Index(h)
 	if from < 0 {
 		return -1
 	}
-	to = max(0, min(to, len(d.Habits)-1))
+	lo, hi := 0, len(d.Active())-1
+	if h.Archived {
+		lo, hi = len(d.Active()), len(d.Habits)-1
+	}
+	to = max(lo, min(to, hi))
 	if from == to {
 		return to
 	}
@@ -187,14 +254,30 @@ func (d *Data) Move(h *Habit, to int) int {
 	return to
 }
 
-// Find looks a habit up by case-insensitive name, falling back to a unique
-// prefix or substring match, so `habit done med` finds "Meditate".
+// Find looks an active habit up by case-insensitive name, falling back to a
+// unique prefix or substring match, so `habit done med` finds "Meditate".
+// If only an archived habit matches, the error says so.
 func (d *Data) Find(query string) (*Habit, error) {
+	h, err := find(query, d.Active())
+	if errors.Is(err, ErrNotFound) {
+		if a, aerr := find(query, d.Archived()); aerr == nil {
+			return nil, fmt.Errorf("%w: %s (restore it with: habit unarchive %q)", ErrArchived, a.Name, a.Name)
+		}
+	}
+	return h, err
+}
+
+// FindAny is Find over active and archived habits.
+func (d *Data) FindAny(query string) (*Habit, error) {
+	return find(query, d.Habits)
+}
+
+func find(query string, habits []*Habit) (*Habit, error) {
 	q := strings.ToLower(strings.Join(strings.Fields(query), " "))
 	if q == "" {
 		return nil, ErrEmpty
 	}
-	for _, h := range d.Habits {
+	for _, h := range habits {
 		if strings.ToLower(h.Name) == q {
 			return h, nil
 		}
@@ -204,7 +287,7 @@ func (d *Data) Find(query string) (*Habit, error) {
 		func(n string) bool { return strings.Contains(n, q) },
 	} {
 		var found []*Habit
-		for _, h := range d.Habits {
+		for _, h := range habits {
 			if match(strings.ToLower(h.Name)) {
 				found = append(found, h)
 			}
